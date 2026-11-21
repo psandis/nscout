@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { register, resolve } from "../../src/ai/registry.js";
 import type { ProviderAdapter } from "../../src/ai/types.js";
 

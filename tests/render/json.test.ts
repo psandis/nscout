@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderJson } from "../../src/render/json.js";
 import type { NameResult } from "../../src/types.js";
 

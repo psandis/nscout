@@ -1,5 +1,6 @@
-import type { NameResult } from "../types.js";
+import { CONFIG } from "../config/load.js";
 
-export function renderJson(results: NameResult[]): string {
-  return JSON.stringify(results, null, 2);
+/** Pretty-printed JSON, indented as set in `render.jsonIndent`. */
+export function renderJson(value: unknown, indent: number = CONFIG.render.jsonIndent): string {
+  return JSON.stringify(value, null, indent);
 }

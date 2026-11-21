@@ -1,6 +1,7 @@
-export type Registry = "npm" | "github" | "pypi" | "domains";
 export type CheckStatus = "available" | "taken" | "reserved" | "expiring" | "unknown" | "error";
-export type Style = "claw" | "short" | "portmanteau" | "free";
+
+/** Naming style for --suggest. Valid values are the keys of `ai.styles` in the config. */
+export type Style = string;
 
 export interface CheckResult {
   registry: string;

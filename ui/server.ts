@@ -1,53 +1,98 @@
-import { config } from "dotenv";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-config({ path: resolve(__dirname, "../.env") });
 import { execFile } from "node:child_process";
-import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { format, UI_CONFIG } from "./ui-config.js";
 
-const app = new Hono();
-const PORT = Number(process.env.PORT || 3000);
-const NSCOUT_BIN = (process.env.NSCOUT_BIN || "nscout").split(" ");
-const [bin, ...binArgs] = NSCOUT_BIN;
+const [bin, ...binArgs] = UI_CONFIG.bin;
 
 function runNscout(args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolvePromise, reject) => {
     execFile(bin, [...binArgs, ...args], { env: { ...process.env } }, (err, stdout, stderr) => {
       if (err) reject(new Error(stderr || err.message));
-      else resolve(stdout);
+      else resolvePromise(stdout);
     });
   });
 }
 
-app.post("/api/check", async (c) => {
-  const { names, registries, domains } = await c.req.json<{
-    names: string[];
-    registries: string[];
-    domains: string[];
-  }>();
+interface CliConfig {
+  listDelimiter: string;
+  registries: Record<string, { type: string; description?: string }>;
+  defaults: { registries: string[]; domains: string[] };
+  render: { symbols: Record<string, string>; legend: string; missing: string };
+}
 
-  const args = [
-    ...names,
-    "--json",
-    "--no-color",
-    "-r", registries.join(","),
-    "-d", domains.join(","),
-  ];
+/** The nscout CLI's resolved config, read once via --print-config. */
+let cliConfig: Promise<CliConfig> | null = null;
+function getCliConfig(): Promise<CliConfig> {
+  cliConfig ??= runNscout(["--print-config"])
+    .then((out) => JSON.parse(out) as CliConfig)
+    .catch((err) => {
+      cliConfig = null;
+      throw err;
+    });
+  return cliConfig;
+}
 
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "string");
+}
+
+const app = new Hono();
+
+/** Registries, defaults and display symbols from the nscout config. */
+app.get(`${UI_CONFIG.apiPrefix}/config`, async (c) => {
   try {
-    const stdout = await runNscout(args);
-    return c.json(JSON.parse(stdout));
+    const cfg = await getCliConfig();
+    return c.json({
+      registries: Object.entries(cfg.registries).map(([name, def]) => ({
+        name,
+        type: def.type,
+        description: def.description ?? "",
+      })),
+      defaults: cfg.defaults,
+      listDelimiter: cfg.listDelimiter,
+      symbols: cfg.render.symbols,
+      legend: cfg.render.legend,
+      missing: cfg.render.missing,
+    });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
+    return c.json({ error: errorText(err) }, 500);
   }
 });
 
-app.use("/*", serveStatic({ root: "./dist/app" }));
+app.post(`${UI_CONFIG.apiPrefix}/check`, async (c) => {
+  const { names, registries, domains } = await c.req.json<Record<string, unknown>>();
+  if (!isStringArray(names) || !isStringArray(registries) || !isStringArray(domains)) {
+    return c.json({ error: UI_CONFIG.messages.invalidBody }, 400);
+  }
 
-serve({ fetch: app.fetch, port: PORT }, () => {
-  process.stdout.write(`nscout-ui running at http://localhost:${PORT}\n`);
+  try {
+    const { listDelimiter } = await getCliConfig();
+    // Options first, then "--" so that names are never parsed as CLI options.
+    const args = [
+      "--json",
+      "--no-color",
+      "--registries",
+      registries.join(listDelimiter),
+      "--domains",
+      domains.join(listDelimiter),
+      "--",
+      ...names,
+    ];
+    return c.json(JSON.parse(await runNscout(args)));
+  } catch (err) {
+    return c.json({ error: errorText(err) }, 500);
+  }
+});
+
+app.use("/*", serveStatic({ root: UI_CONFIG.staticDir }));
+
+serve({ fetch: app.fetch, hostname: UI_CONFIG.host, port: UI_CONFIG.port }, () => {
+  const url = `http://${UI_CONFIG.host}:${UI_CONFIG.port}`;
+  process.stdout.write(`${format(UI_CONFIG.messages.running, { url })}\n`);
 });

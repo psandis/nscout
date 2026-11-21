@@ -1,69 +1,66 @@
 <template>
   <div class="app">
     <header>
-      <h1>nscout</h1>
-      <p>Scout a name across registries before you commit to it.</p>
+      <h1>{{ text.title }}</h1>
+      <p>{{ text.subtitle }}</p>
     </header>
 
-    <main>
+    <main v-if="config">
       <section class="input-section">
         <div class="name-row">
-          <input
-            v-model="nameInput"
-            placeholder="myapp mytool myproject"
-            @keydown.enter="check"
-          />
+          <input v-model="nameInput" :placeholder="text.namePlaceholder" @keydown.enter="check" />
           <button @click="check" :disabled="loading">
-            {{ loading ? "Checking..." : "Check" }}
+            {{ loading ? text.checking : text.check }}
           </button>
         </div>
 
         <div class="registries">
-          <label v-for="r in allRegistries" :key="r">
-            <input type="checkbox" :value="r" v-model="selectedRegistries" />
-            {{ r }}
+          <label v-for="r in config.registries" :key="r.name" :title="r.description">
+            <input type="checkbox" :value="r.name" v-model="selectedRegistries" />
+            {{ r.name }}
           </label>
         </div>
 
-        <div class="domains" v-if="selectedRegistries.includes('domains')">
-          <input v-model="domainInput" placeholder=".com,.dev,.io,.sh" />
+        <div class="domains" v-if="domainsSelected">
+          <input v-model="domainInput" />
         </div>
       </section>
 
       <section class="results" v-if="results.length > 0">
-        <table>
-          <thead>
-            <tr>
-              <th>name</th>
-              <th v-for="reg in columns" :key="reg">{{ reg }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in results" :key="row.name">
-              <td class="name">{{ row.name }}</td>
-              <td
-                v-for="reg in columns"
-                :key="reg"
-                :class="statusClass(getStatus(row, reg))"
-                :title="getDetail(row, reg)"
-              >
-                {{ symbols[getStatus(row, reg)] ?? "-" }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="legend">
-          ✓ available &nbsp; ✗ taken &nbsp; ⚠ reserved &nbsp; ⏳ expiring &nbsp; ? unknown &nbsp; ! error
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ text.nameHeader }}</th>
+                <th v-for="reg in columns" :key="reg">{{ reg }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in results" :key="row.name">
+                <td class="name">{{ row.name }}</td>
+                <td
+                  v-for="reg in columns"
+                  :key="reg"
+                  :class="`status-${getCheck(row, reg)?.status ?? 'missing'}`"
+                  :title="getCheck(row, reg)?.detail ?? ''"
+                >
+                  {{ symbolFor(row, reg) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+        <div class="legend">{{ config.legend }}</div>
       </section>
-
-      <div class="error" v-if="error">{{ error }}</div>
     </main>
+
+    <div class="error" v-if="error">{{ error }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { computed, onMounted, ref } from "vue";
+import uiConfig from "../ui.config.json";
 
 interface CheckResult {
   registry: string;
@@ -76,84 +73,101 @@ interface NameResult {
   checks: CheckResult[];
 }
 
+interface UiConfig {
+  registries: { name: string; type: string; description: string }[];
+  defaults: { registries: string[]; domains: string[] };
+  listDelimiter: string;
+  symbols: Record<string, string>;
+  legend: string;
+  missing: string;
+}
+
+const text = uiConfig.messages;
+const nameSeparator = new RegExp(uiConfig.nameSeparatorPattern);
+
+const config = ref<UiConfig | null>(null);
 const nameInput = ref("");
-const domainInput = ref(".com,.dev,.io,.sh");
-const allRegistries = ["npm", "github", "pypi", "dockerhub", "domains"];
-const selectedRegistries = ref([...allRegistries]);
+const domainInput = ref("");
+const selectedRegistries = ref<string[]>([]);
 const results = ref<NameResult[]>([]);
 const loading = ref(false);
 const error = ref("");
 
-const symbols: Record<string, string> = {
-  available: "✓",
-  taken:     "✗",
-  reserved:  "⚠",
-  expiring:  "⏳",
-  unknown:   "?",
-  error:     "!",
-};
+function format(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match,
+  );
+}
 
-const columns = computed(() => {
-  const seen = new Set<string>();
-  const cols: string[] = [];
-  for (const row of results.value) {
-    for (const check of row.checks) {
-      if (!seen.has(check.registry)) {
-        seen.add(check.registry);
-        cols.push(check.registry);
-      }
-    }
+async function readJson<T>(res: Response): Promise<T> {
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error ?? format(text.httpStatus, { status: res.status }));
   }
-  return cols;
+  return data as T;
+}
+
+onMounted(async () => {
+  document.title = text.title;
+  try {
+    const cfg = await readJson<UiConfig>(await fetch(`${uiConfig.apiPrefix}/config`));
+    config.value = cfg;
+    selectedRegistries.value = [...cfg.defaults.registries];
+    domainInput.value = cfg.defaults.domains.join(cfg.listDelimiter);
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : text.configError;
+  }
 });
+
+/** Show the TLD input when any selected registry is of the "domains" type. */
+const domainsSelected = computed(() =>
+  (config.value?.registries ?? []).some(
+    (r) => r.type === "domains" && selectedRegistries.value.includes(r.name),
+  ),
+);
+
+const columns = computed(() => [
+  ...new Set(results.value.flatMap((row) => row.checks.map((c) => c.registry))),
+]);
 
 function getCheck(row: NameResult, registry: string): CheckResult | undefined {
   return row.checks.find((c) => c.registry === registry);
 }
 
-function getStatus(row: NameResult, registry: string): string {
-  return getCheck(row, registry)?.status ?? "-";
-}
-
-function getDetail(row: NameResult, registry: string): string {
-  return getCheck(row, registry)?.detail ?? "";
-}
-
-function statusClass(status: string): string {
-  return `status-${status}`;
+function symbolFor(row: NameResult, registry: string): string {
+  const status = getCheck(row, registry)?.status;
+  const cfg = config.value;
+  if (!cfg) return "";
+  return (status && cfg.symbols[status]) || cfg.missing;
 }
 
 async function check() {
-  const names = nameInput.value.trim().split(/\s+/).filter(Boolean);
-  if (names.length === 0) return;
+  const cfg = config.value;
+  const names = nameInput.value.trim().split(nameSeparator).filter(Boolean);
+  if (!cfg || names.length === 0) return;
 
   loading.value = true;
   error.value = "";
   results.value = [];
 
   try {
-    const res = await fetch("/api/check", {
+    const res = await fetch(`${uiConfig.apiPrefix}/check`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         names,
         registries: selectedRegistries.value,
-        domains: domainInput.value.split(",").map((d: string) => d.trim()).filter(Boolean),
+        domains: domainInput.value
+          .split(cfg.listDelimiter)
+          .map((d) => d.trim())
+          .filter(Boolean),
       }),
     });
-
-    if (!res.ok) {
-      const data = await res.json() as { error: string };
-      error.value = data.error;
-      return;
-    }
-
-    results.value = await res.json() as NameResult[];
+    results.value = await readJson<NameResult[]>(res);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "Request failed";
+    error.value = err instanceof Error ? err.message : text.requestFailed;
   } finally {
     loading.value = false;
   }
 }
 </script>
-

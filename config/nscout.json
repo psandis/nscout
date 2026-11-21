@@ -1,0 +1,279 @@
+{
+  "userAgent": "nscout (+https://github.com/psandis/nscout)",
+  "listDelimiter": ",",
+  "envFile": ".env",
+
+  "defaults": {
+    "registries": ["npm", "github", "pypi", "dockerhub", "domains"],
+    "domains": [".com", ".net", ".org", ".io", ".dev", ".app", ".ai", ".co", ".sh"],
+    "concurrency": 4,
+    "timeout": 8000,
+    "limit": 10,
+    "style": "free"
+  },
+
+  "env": {
+    "NSCOUT_REGISTRIES":              { "path": "defaults.registries", "type": "list" },
+    "NSCOUT_DOMAINS":                 { "path": "defaults.domains", "type": "list" },
+    "NSCOUT_CONCURRENCY":             { "path": "defaults.concurrency", "type": "number" },
+    "NSCOUT_TIMEOUT":                 { "path": "defaults.timeout", "type": "number" },
+    "NSCOUT_LIMIT":                   { "path": "defaults.limit", "type": "number" },
+    "NSCOUT_STYLE":                   { "path": "defaults.style", "type": "string" },
+    "NSCOUT_USER_AGENT":              { "path": "userAgent", "type": "string" },
+    "NSCOUT_EXPIRING_THRESHOLD_DAYS": { "path": "domains.expiringThresholdDays", "type": "number" },
+    "NSCOUT_RDAP_RETRY_COUNT":        { "path": "domains.rdap.retryCount", "type": "number" },
+    "NSCOUT_RDAP_RETRY_DELAY_MS":     { "path": "domains.rdap.retryDelayMs", "type": "number" },
+    "NSCOUT_AI_PROVIDER":             { "path": "ai.provider", "type": "string" },
+    "NSCOUT_AI_MAX_TOKENS":           { "path": "ai.maxTokens", "type": "number" },
+    "OPENAI_MODEL":                   { "path": "ai.providers.openai.model", "type": "string" },
+    "ANTHROPIC_MODEL":                { "path": "ai.providers.anthropic.model", "type": "string" },
+    "OPENAI_EFFORT":                  { "path": "ai.providers.openai.effort", "type": "string" },
+    "ANTHROPIC_EFFORT":               { "path": "ai.providers.anthropic.effort", "type": "string" }
+  },
+
+  "http": {
+    "retry": { "statuses": [429, 500, 502, 503, 504], "count": 1, "delayMs": 500 }
+  },
+
+  "registries": {
+    "npm": {
+      "type": "http",
+      "description": "npm package",
+      "urls": ["https://registry.npmjs.org/{name}"],
+      "taken": [200],
+      "available": [404]
+    },
+    "github": {
+      "type": "http",
+      "description": "GitHub user or organization",
+      "urls": ["https://api.github.com/users/{name}", "https://api.github.com/orgs/{name}"],
+      "labels": ["user", "org"],
+      "headers": { "Accept": "application/vnd.github+json" },
+      "auth": { "env": "GITHUB_TOKEN", "header": "Authorization", "prefix": "Bearer " },
+      "taken": [200],
+      "available": [404]
+    },
+    "pypi": {
+      "type": "http",
+      "description": "PyPI package",
+      "urls": ["https://pypi.org/pypi/{name}/json"],
+      "taken": [200],
+      "available": [404]
+    },
+    "dockerhub": {
+      "type": "http",
+      "description": "Docker Hub official image, user or organization",
+      "urls": [
+        "https://hub.docker.com/v2/repositories/library/{name}",
+        "https://hub.docker.com/v2/users/{name}",
+        "https://hub.docker.com/v2/orgs/{name}"
+      ],
+      "labels": ["library", "user", "org"],
+      "taken": [200],
+      "available": [404]
+    },
+    "crates": {
+      "type": "http",
+      "description": "crates.io (Rust) crate",
+      "urls": ["https://crates.io/api/v1/crates/{name}"],
+      "taken": [200],
+      "available": [404]
+    },
+    "rubygems": {
+      "type": "http",
+      "description": "RubyGems gem",
+      "urls": ["https://rubygems.org/api/v1/gems/{name}.json"],
+      "taken": [200],
+      "available": [404]
+    },
+    "homebrew": {
+      "type": "http",
+      "description": "Homebrew formula or cask",
+      "urls": [
+        "https://formulae.brew.sh/api/formula/{name}.json",
+        "https://formulae.brew.sh/api/cask/{name}.json"
+      ],
+      "labels": ["formula", "cask"],
+      "taken": [200],
+      "available": [404],
+      "retry": { "statuses": [429, 500, 502, 503, 504], "count": 3, "delayMs": 1000 }
+    },
+    "nuget": {
+      "type": "http",
+      "description": "NuGet package",
+      "urls": ["https://api.nuget.org/v3-flatcontainer/{name}/index.json"],
+      "taken": [200],
+      "available": [404]
+    },
+    "domains": {
+      "type": "domains",
+      "description": "Domain names via RDAP, with WHOIS for TLDs without RDAP"
+    }
+  },
+
+  "domains": {
+    "label": "domain:{tld}",
+    "namePattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+    "expiringThresholdDays": 30,
+    "rdap": {
+      "bootstrapUrl": "https://data.iana.org/rdap/dns.json",
+      "preferredScheme": "https://",
+      "domainPath": "domain/{domain}",
+      "accept": "application/rdap+json",
+      "retryCount": 1,
+      "retryDelayMs": 600,
+      "available": [404],
+      "reservedStatuses": ["reserved"],
+      "expiringStatuses": ["redemption period", "pending delete"],
+      "expirationEvent": "expiration"
+    },
+    "whois": {
+      "port": 43,
+      "ianaServer": "whois.iana.org",
+      "ianaServerPattern": "^whois:\\s*(\\S+)",
+      "patternFlags": "im",
+      "query": "{domain}",
+      "availablePatterns": [
+        "domain not found",
+        "no match",
+        "no data found",
+        "no object found",
+        "no entries found",
+        "status:\\s*free",
+        "status:\\s*available"
+      ],
+      "unknownPatterns": [
+        "^\\W*(error:?\\s*)?(query |request )?(limit|quota) exceeded",
+        "^\\W*(error:?\\s*)?too many (requests|queries)",
+        "^\\W*(error:?\\s*)?rate limit"
+      ],
+      "retryCount": 2,
+      "retryDelayMs": 1000,
+      "servers": {
+        "io": { "server": "whois.nic.io", "availablePatterns": ["^domain not found\\."] },
+        "sh": { "server": "whois.nic.sh", "availablePatterns": ["^domain not found\\."] },
+        "me": { "server": "whois.nic.me", "availablePatterns": ["^domain not found\\."] },
+        "co": { "server": "whois.registry.co", "availablePatterns": ["domain not found"] },
+        "so": { "server": "whois.nic.so", "availablePatterns": ["no object found"] },
+        "gg": { "server": "whois.gg", "availablePatterns": ["^not found"] },
+        "us": { "server": "whois.nic.us", "availablePatterns": ["^no data found"] },
+        "de": { "server": "whois.denic.de", "query": "-T dn {domain}", "availablePatterns": ["^status:\\s*free"] },
+        "se": { "server": "whois.iis.se", "availablePatterns": ["^domain \".*\" not found\\."] },
+        "eu": { "server": "whois.eu", "availablePatterns": ["^status:\\s*available"] },
+        "jp": { "server": "whois.jprs.jp", "query": "{domain}/e", "availablePatterns": ["^no match!!"] }
+      }
+    }
+  },
+
+  "render": {
+    "symbols": {
+      "available": "✓",
+      "taken": "✗",
+      "reserved": "⚠",
+      "expiring": "⏳",
+      "unknown": "?",
+      "error": "!"
+    },
+    "colors": {
+      "available": "green",
+      "taken": "red",
+      "reserved": "yellow",
+      "expiring": "yellow",
+      "unknown": "dim",
+      "error": "red.dim"
+    },
+    "legend": "legend: ✓ available   ✗ taken   ⚠ reserved   ⏳ expiring   ? unknown   ! error",
+    "missing": "-",
+    "nameHeader": "name",
+    "divider": "-",
+    "columnGap": "  ",
+    "detailIndent": "  ",
+    "jsonIndent": 2
+  },
+
+  "ai": {
+    "provider": null,
+    "maxTokens": 16000,
+    "providers": {
+      "openai": { "apiKeyEnv": "OPENAI_API_KEY", "model": "gpt-6-luna", "effort": "low" },
+      "anthropic": { "apiKeyEnv": "ANTHROPIC_API_KEY", "model": "claude-haiku-5-5", "effort": "low" }
+    },
+    "prompt": [
+      "Generate {limit} unique, available-sounding project name candidates for: \"{description}\".",
+      "{style}",
+      "Return only the names, one per line, no numbering, no explanations."
+    ],
+    "listMarkerPattern": "^[\\d.\\-*]+\\s*",
+    "styles": {
+      "claw": "All names must end with the suffix 'claw'.",
+      "short": "Names must be one or two syllables, easy to type and remember.",
+      "portmanteau": "Names must blend two relevant words into one coined word.",
+      "free": "No style constraint. Prioritize originality and clarity."
+    },
+    "stub": {
+      "suffixes": ["kit", "hub", "lab", "cli", "run", "box", "dot", "bit"],
+      "wordPattern": "\\b[a-z]{3,}\\b",
+      "fallbackWord": "name"
+    }
+  },
+
+  "messages": {
+    "listSeparator": ", ",
+    "help": {
+      "description": "Scout a name across {registries}",
+      "names": "names to check",
+      "registries": "registries to check ({registries})",
+      "domains": "TLDs to probe (comma-separated)",
+      "suggest": "AI-generate candidate names from a description",
+      "style": "naming style: {styles}",
+      "limit": "number of AI suggestions to generate",
+      "concurrency": "parallel name checks",
+      "timeout": "per-request timeout in ms",
+      "json": "print JSON instead of a table",
+      "noColor": "disable ANSI colors",
+      "verbose": "print extra detail (errors, expiry dates)",
+      "listRegistries": "list available registries and exit",
+      "printConfig": "print the resolved configuration as JSON and exit",
+      "help": "display help for command"
+    },
+    "listRegistries": {
+      "defaultMarker": "*",
+      "line": "{marker} {name}  {description}",
+      "footer": "* checked by default"
+    },
+    "cli": {
+      "error": "Error: {message}",
+      "noEnvFile": "Warning: No .env file found. Copy .env.example to .env before running nscout.",
+      "positiveInteger": "{option} must be a positive integer, got \"{value}\"",
+      "unknownStyle": "Unknown style \"{style}\". Available: {styles}",
+      "unknownRegistry": "Warning: Unknown registry \"{registry}\" skipped."
+    },
+    "config": {
+      "userConfigNotFound": "{variable} file not found: {path}",
+      "unreadable": "Cannot read config {path}: {reason}",
+      "invalidEnv": "Invalid {variable}: {reason}",
+      "notANumber": "expected a number, got \"{value}\"",
+      "unknownRegistryType": "Registry \"{registry}\" has unknown type \"{type}\""
+    },
+    "checks": {
+      "httpStatus": "HTTP {status}",
+      "labeled": "{label}: {detail}",
+      "unlabeled": "#{index}",
+      "requestFailed": "request failed",
+      "rdapStatus": "RDAP HTTP {status}",
+      "invalidDomainLabel": "\"{name}\" is not a valid domain label",
+      "noDomainServer": "no RDAP or WHOIS server for .{tld}",
+      "whoisUnrecognized": "WHOIS {server}: unrecognized or rate-limited response",
+      "whoisTimeout": "WHOIS {server} timed out"
+    },
+    "render": {
+      "detailLine": "{indent}{name} {registry}: {detail}"
+    },
+    "ai": {
+      "noProvider": "Warning: No AI provider configured. Set {keys}.",
+      "keySeparator": " or ",
+      "unknownProvider": "Unknown AI provider: \"{provider}\"",
+      "noStub": "No AI provider available and no stub provider registered"
+    }
+  }
+}

@@ -1,24 +1,26 @@
+import { CONFIG } from "../../config/load.js";
+import { parseNames } from "../parse.js";
 import type { ProviderAdapter } from "../types.js";
-import { ENV } from "../../config/defaults.js";
+
+type ReasoningEffort = NonNullable<
+  NonNullable<import("openai").default.Responses.ResponseCreateParams["reasoning"]>["effort"]
+>;
+
+const settings = CONFIG.ai.providers.openai;
+const apiKey = () => (settings ? (process.env[settings.apiKeyEnv] ?? "") : "");
 
 export const openaiAdapter: ProviderAdapter = {
   name: "openai",
-  isAvailable: () => Boolean(ENV.openai.apiKey),
+  isAvailable: () => Boolean(apiKey()),
   async complete(prompt, limit) {
     const { default: OpenAI } = await import("openai");
-    const client = new OpenAI({ apiKey: ENV.openai.apiKey });
+    const client = new OpenAI({ apiKey: apiKey() });
     const res = await client.responses.create({
-      model: ENV.openai.model,
+      model: settings.model,
       input: prompt,
+      max_output_tokens: CONFIG.ai.maxTokens,
+      reasoning: { effort: settings.effort as ReasoningEffort },
     });
-    return parseNames(res.output_text, limit);
+    return parseNames(res.output_text, limit, CONFIG.ai.listMarkerPattern);
   },
 };
-
-function parseNames(text: string, limit: number): string[] {
-  return text
-    .split("\n")
-    .map(l => l.trim().replace(/^[\d.\-*]+\s*/, ""))
-    .filter(Boolean)
-    .slice(0, limit);
-}

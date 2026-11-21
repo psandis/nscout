@@ -1,15 +1,17 @@
+import { CONFIG } from "../../config/load.js";
 import type { ProviderAdapter } from "../types.js";
-import { STUB_SUFFIXES } from "../../config/defaults.js";
 
+/** Deterministic offline provider: words from the prompt plus suffixes from config. */
 export const stubAdapter: ProviderAdapter = {
   name: "stub",
   isAvailable: () => true,
   async complete(prompt, limit) {
-    const words = prompt.match(/\b[a-z]{3,}\b/gi) ?? ["name"];
+    const { suffixes, wordPattern, fallbackWord } = CONFIG.ai.stub;
+    const words = prompt.match(new RegExp(wordPattern, "gi")) ?? [fallbackWord];
     const results: string[] = [];
     for (let i = 0; i < limit; i++) {
       const word = words[i % words.length].toLowerCase();
-      const suffix = STUB_SUFFIXES[i % STUB_SUFFIXES.length];
+      const suffix = suffixes[i % suffixes.length];
       results.push(`${word}${suffix}`);
     }
     return results;

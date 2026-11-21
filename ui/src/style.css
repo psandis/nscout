@@ -56,6 +56,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   width: 280px;
 }
 
+.table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff; border-radius: 4px; overflow: hidden; }
 th { text-align: left; padding: 0.6rem 1rem; color: #666; border-bottom: 1px solid #e0e0e0; background: #fafafa; }
 td { padding: 0.6rem 1rem; border-bottom: 1px solid #f0f0f0; }
@@ -67,6 +68,7 @@ td.name { color: #111; font-weight: 500; }
 .status-expiring  { color: #e65100; font-weight: 600; }
 .status-unknown   { color: #999; }
 .status-error     { color: #c62828; opacity: 0.6; }
+.status-missing   { color: #ccc; }
 
 .legend { margin-top: 1rem; font-size: 0.8rem; color: #888; }
 .error  { color: #c62828; margin-top: 1rem; }

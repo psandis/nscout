@@ -1,22 +1,30 @@
-import type { NameResult, RunOptions, RegistryAdapter } from "../types.js";
+import { format } from "../config/format.js";
+import { CONFIG } from "../config/load.js";
+import type { NameResult, RegistryAdapter, RunOptions } from "../types.js";
 import { ADAPTERS } from "./adapters.js";
 
-export type { RunOptions };
-
-async function checkName(name: string, options: RunOptions): Promise<NameResult> {
+async function checkName(
+  name: string,
+  options: RunOptions,
+  adapters: Map<string, RegistryAdapter>,
+): Promise<NameResult> {
   const tasks = options.registries
-    .map(r => ADAPTERS.get(r))
+    .map((r) => adapters.get(r))
     .filter((a): a is RegistryAdapter => a !== undefined)
-    .map(a => a.check(name, options));
+    .map((a) => a.check(name, options));
 
   const results = await Promise.all(tasks);
   return { name, checks: results.flat() };
 }
 
-export async function run(names: string[], options: RunOptions): Promise<NameResult[]> {
+export async function run(
+  names: string[],
+  options: RunOptions,
+  adapters: Map<string, RegistryAdapter> = ADAPTERS,
+): Promise<NameResult[]> {
   for (const r of options.registries) {
-    if (!ADAPTERS.has(r)) {
-      process.stderr.write(`Warning: Unknown registry "${r}" skipped.\n`);
+    if (!adapters.has(r)) {
+      process.stderr.write(`${format(CONFIG.messages.cli.unknownRegistry, { registry: r })}\n`);
     }
   }
 
@@ -26,10 +34,11 @@ export async function run(names: string[], options: RunOptions): Promise<NameRes
   async function worker() {
     while (cursor < names.length) {
       const i = cursor++;
-      results[i] = await checkName(names[i], options);
+      results[i] = await checkName(names[i], options, adapters);
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(options.concurrency, names.length) }, worker));
+  const workers = Math.max(1, Math.min(options.concurrency, names.length));
+  await Promise.all(Array.from({ length: workers }, worker));
   return results;
 }

@@ -1,0 +1,23 @@
+{
+  "host": "localhost",
+  "port": 3000,
+  "bin": "nscout",
+  "binArgSeparator": " ",
+  "envFile": "../.env",
+  "staticDir": "dist/app",
+  "apiPrefix": "/api",
+  "nameSeparatorPattern": "\\s+",
+  "messages": {
+    "title": "nscout",
+    "subtitle": "Scout a name across registries before you commit to it.",
+    "namePlaceholder": "myapp mytool myproject",
+    "check": "Check",
+    "checking": "Checking...",
+    "nameHeader": "name",
+    "configError": "Could not load config",
+    "requestFailed": "Request failed",
+    "httpStatus": "HTTP {status}",
+    "invalidBody": "names, registries and domains must be arrays of strings",
+    "running": "nscout-ui running at {url}"
+  }
+}
