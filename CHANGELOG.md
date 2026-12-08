@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Under each version, commits are listed newest first with their commit date and hash.
 
+## [0.2.3] - 2026-12-08
+
+### Changed
+
+- Updated dependencies to their latest versions: @anthropic-ai/sdk 1.11.0 to 1.17.0,
+  openai 7.62.0 to 7.71.0, @biomejs/biome 2.6.8 to 2.6.10, @types/node 26.6.6 to 26.6.11,
+  vitest 5.1.1 to 5.1.2. No known vulnerabilities (`pnpm audit`).
+- The schema address in `.biome.json` points to Biome 2.6.10.
+
 ## [0.2.2] - 2026-11-21
 
 ### Fixed

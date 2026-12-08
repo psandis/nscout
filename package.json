@@ -1,6 +1,6 @@
 {
   "name": "nscout",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Scout a name across package registries, GitHub, Docker Hub and domains",
   "type": "module",
   "bin": {
@@ -26,17 +26,17 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.11.0",
+    "@anthropic-ai/sdk": "^1.17.0",
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
     "dotenv": "^18.0.10",
-    "openai": "^7.62.0"
+    "openai": "^7.71.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
-    "@types/node": "^26.6.6",
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
